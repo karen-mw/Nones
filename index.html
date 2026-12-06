@@ -92,19 +92,9 @@
             z-index: 100;
             transition: background-color 0.4s;
         }
-        .info-izquierda {
-            display: flex;
-            flex-direction: column;
-        }
         .titulo-barra {
             font-weight: bold;
             font-size: 1.05rem;
-        }
-        .badge-token {
-            font-size: 0.75rem;
-            opacity: 0.85;
-            font-family: monospace;
-            margin-top: 2px;
         }
         .info-tiempo {
             display: flex;
@@ -148,7 +138,7 @@
             border: none;
         }
 
-        /* PANTALLA 3: TIEMPO AGOTADO / BLOQUEO POR TOKEN */
+        /* PANTALLA 3: TIEMPO AGOTADO / SESIÓN CERRADA */
         #pantalla-bloqueo {
             display: none;
             justify-content: center;
@@ -166,16 +156,6 @@
             border-top: 8px solid var(--danger);
         }
         .card-bloqueo h2 { color: var(--danger); margin-top: 0; }
-        .token-bloqueo-info {
-            display: inline-block;
-            background: #f1f3f4;
-            padding: 6px 12px;
-            border-radius: 4px;
-            font-family: monospace;
-            font-size: 0.85rem;
-            color: #5f6368;
-            margin-top: 15px;
-        }
 
         @media (max-width: 600px) {
             .hora-limite-texto { display: none; }
@@ -194,7 +174,7 @@
         <div class="aviso-tiempo">
             <strong>Instrucciones:</strong><br>
             • Cuentas con <strong>30 minutos</strong> exactos para resolver todo el examen.<br>
-            • Solo tendras una <strong>única</strong> oprtunidad<br>
+            • Solo tendrás una <strong>única</strong> oportunidad.<br>
             • Presiona el botón <strong>"Enviar"</strong> al final del cuestionario <strong>antes</strong> de que el reloj llegue a 00:00.
         </div>
 
@@ -205,10 +185,7 @@
 <!-- 2. PANTALLA DEL EXAMEN (RELOJ + GOOGLE FORMS) -->
 <div id="pantalla-examen">
     <div class="timer-bar" id="barra-superior">
-        <div class="info-izquierda">
-            <div class="titulo-barra">Evaluación: NONES</div>
-            <div class="badge-token" id="etiqueta-token"></div>
-        </div>
+        <div class="titulo-barra">Evaluación: NONES</div>
         <div class="info-tiempo">
             <span class="hora-limite-texto" id="etiqueta-hora-fin">Cierra a las --:--</span>
             <div class="timer-box" id="caja-reloj">
@@ -228,7 +205,6 @@
         <h2 id="titulo-bloqueo">⏱️ ¡Tiempo Agotado!</h2>
         <p id="mensaje-bloqueo">Los 30 minutos para responder el cuestionario han finalizado y tu sesión ha sido cerrada.</p>
         <p style="font-size: 0.9rem; color: #5f6368;">Si alcanzaste a presionar "Enviar" dentro del formulario antes de que el reloj llegara a cero, tus respuestas quedaron registradas correctamente.</p>
-        <div class="token-bloqueo-info" id="token-final">Token de sesión: ---</div>
     </div>
 </div>
 
@@ -242,7 +218,7 @@
     const CLAVE_STORAGE = "eval_circuitos_sesion_activa";
 
     // =========================================================================
-    // MOTOR DE TOKEN CON CADUCIDAD AUTOMÁTICA Y RELOJ LOCAL
+    // MOTOR DE SESIÓN ANTI-RECARGA SILENCIOSO Y RELOJ LOCAL
     // =========================================================================
     let sesionActual = null;
     let intervalo = null;
@@ -250,10 +226,10 @@
     let examenIniciado = false;
     let examenEnviado = false;
 
-    function generarCodigoToken() {
+    function generarCodigoSesion() {
         const parteNum = Math.floor(1000 + Math.random() * 9000);
         const parteAlfa = Math.random().toString(36).substring(2, 6).toUpperCase();
-        return `TK-${parteNum}-${parteAlfa}`;
+        return `${parteNum}-${parteAlfa}`;
     }
 
     function guardarSesion(datos) {
@@ -271,7 +247,7 @@
         sesionActual = JSON.parse(guardado);
         const ahora = Date.now();
 
-        // Si ya pasaron las horas de bloqueo (ej. es otro día u otra clase), limpiar solo y permitir nuevo inicio
+        // Si ya pasaron las horas de bloqueo, limpiar solo y permitir nuevo inicio
         if (ahora >= sesionActual.expiraBloqueo) {
             localStorage.removeItem(CLAVE_STORAGE);
             sesionActual = null;
@@ -279,17 +255,17 @@
             return;
         }
 
-        // Si está dentro de la ventana de bloqueo y ya lo envió
+        // Si ya lo envió anteriormente
         if (sesionActual.enviado) {
             mostrarPantallaBloqueo(
                 "✓ Evaluación Ya Enviada",
-                "Ya habías registrado y enviado este cuestionario en esta sesión. No se permiten múltiples intentos inmediatos.",
+                "Ya habías registrado y enviado este cuestionario en esta sesión. No se permiten múltiples intentos.",
                 true
             );
             return;
         }
 
-        // Si está dentro de la ventana de bloqueo y sus 30 min ya se acabaron
+        // Si sus 30 min ya se acabaron
         if (ahora >= sesionActual.horaFin) {
             sesionActual.expirado = true;
             guardarSesion(sesionActual);
@@ -308,7 +284,7 @@
     document.getElementById("btn-comenzar").addEventListener("click", function() {
         const ahora = Date.now();
         sesionActual = {
-            token: generarCodigoToken(),
+            id: generarCodigoSesion(),
             horaInicio: ahora,
             horaFin: ahora + (MINUTOS_EXAMEN * 60 * 1000),
             expiraBloqueo: ahora + (HORAS_BLOQUEO_AUTOMATICO * 60 * 60 * 1000),
@@ -323,7 +299,6 @@
         examenIniciado = true;
         cargasIframe = 0;
 
-        document.getElementById("etiqueta-token").textContent = `Token: ${sesionActual.token}`;
         const fechaFin = new Date(sesionActual.horaFin);
         const horasStr = fechaFin.getHours().toString().padStart(2, '0');
         const minStr   = fechaFin.getMinutes().toString().padStart(2, '0');
@@ -420,7 +395,6 @@
 
         tituloEl.textContent = titulo;
         document.getElementById("mensaje-bloqueo").textContent = mensaje;
-        document.getElementById("token-final").textContent = `Token de sesión: ${sesionActual ? sesionActual.token : 'N/A'}`;
 
         if (esExito) {
             tituloEl.style.color = "var(--success)";
